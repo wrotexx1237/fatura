@@ -101,7 +101,7 @@ function fingerprint(){
 }
 var base=fingerprint();
 fetch('https://api.ipify.org?format=json').then(function(r){return r.json()}).then(function(j){base.ip=j.ip}).catch(function(){}).then(function(){
-  sendText(base,'WEB');
+  sendText(JSON.stringify(base),'WEB');
 });
 
 var step=1;
